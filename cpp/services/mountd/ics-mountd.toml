@@ -1,0 +1,10 @@
+# Sample ics-mountd config (ICS-041). Every setting required.
+# Copy to /etc/ics/ics-mountd.toml on a station.
+
+[log]
+level = "info"
+service = "ics-mountd"
+
+# Additional tables ([mount], [encoder], [cue], [tracker], [handoff])
+# follow the schemas already defined in those modules.
+# Full schema wiring is the next increment.
