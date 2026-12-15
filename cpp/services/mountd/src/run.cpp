@@ -1,37 +1,61 @@
 #include "ics/mountd/run.hpp"
 
-#include <atomic>
 #include <csignal>
+#include <cstdint>
 #include <cstdio>
-#include <iostream>
+#include <poll.h>
+#include <sys/signalfd.h>
+#include <unistd.h>
 
+#include "ics/common/check.hpp"
 #include "ics/config/reader.hpp"
 #include "ics/logging/logger.hpp"
 #include "ics/mountd/config.hpp"
+#include "ics/timing/fd.hpp"
 
 namespace ics::mountd {
-
 namespace {
 
-std::atomic<bool> g_stop{false};
+// Blocks SIGINT and SIGTERM, and returns a descriptor that becomes readable
+// when either arrives; invalid if none can be made.
+[[nodiscard]] timing::Fd stop_signals() noexcept {
+  sigset_t signals{};
+  sigemptyset(&signals);
+  sigaddset(&signals, SIGINT);
+  sigaddset(&signals, SIGTERM);
+  static_cast<void>(ics::check(::pthread_sigmask(SIG_BLOCK, &signals, nullptr) == 0));
+  return timing::Fd(::signalfd(-1, &signals, SFD_CLOEXEC | SFD_NONBLOCK));
+}
 
-void on_signal(int) { g_stop.store(true); }
+// The signal that made stop readable.
+[[nodiscard]] std::int64_t stop_signal(const int stop) noexcept {
+  signalfd_siginfo info{};
+  static_cast<void>(ics::check(::read(stop, &info, sizeof(info)) == static_cast<ssize_t>(sizeof(info))));
+  return info.ssi_signo;
+}
 
 }  // namespace
 
 int serve(const Config& config, const logging::Logger& logger) {
-  logger.info("started", {{"station", config.station_id}});
+  const timing::Fd stop = stop_signals();
+  if (!stop.valid()) {
+    logger.error("start_failed", {{"error", "no descriptor for SIGINT and SIGTERM"}});
+    return kExitUnavailable;
+  }
 
-  // Signal handling.
-  std::signal(SIGINT, on_signal);
-  std::signal(SIGTERM, on_signal);
+  logger.info("started", {{"station", config.station_id}});
 
   // TODO: construct Pwi4Client, SunInterlock, RateLoop, DatagramReceiver,
   // Cue_extrapolator, Tracker / Handoff scheduler, camera, and the adapter
   // sources (Axis_source, Cue_source, RateSource). Then run the rate loop
-  // until g_stop, feeding encoder batches, PLI records and camera frames.
+  // until the stop descriptor becomes readable, feeding encoder batches,
+  // PLI records and camera frames.
 
-  logger.info("stopped", {});
+  // Placeholder wait so the scaffold can be signalled to exit.
+  pollfd ready{stop.get(), POLLIN, 0};
+  static_cast<void>(::poll(&ready, 1, -1));
+
+  logger.info("stopped", {{"signal", stop_signal(stop.get())}});
   return kExitStopped;
 }
 
