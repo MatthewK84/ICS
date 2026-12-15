@@ -14,7 +14,8 @@ target_link_libraries(ics_mountd PUBLIC
   ics::encoder
   ics::cue
   ics::tracker
-  ics::handoff)
+  ics::handoff
+  ics::timing)
 
 add_executable(ics-mountd src/main.cpp)
 target_link_libraries(ics-mountd PRIVATE ics::mountd)
