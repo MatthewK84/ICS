@@ -1,0 +1,83 @@
+// One station's mount, as ics-mountd drives it (ICS-041). ics-mountd serves
+// MountService over gRPC on a local Unix-domain socket. ics-station sends one
+// command and prints the response as one JSON line. There is no goto or jog,
+// and no trigger engage: that stays with ics-trigd.
+
+syntax = "proto3";
+
+package ics.v1;
+
+// The station's mount.
+service MountService {
+  // The station's mode, its tracker and the sun interlock.
+  rpc Status(StatusRequest) returns (StatusResponse);
+  // Follow the hand-off scheduler's demands: the slew, then the tracker.
+  rpc Track(TrackRequest) returns (TrackResponse);
+  // Stop the axes where they are.
+  rpc Stop(StopRequest) returns (StopResponse);
+  // Slew to the configured park position. The sun interlock refuses a park
+  // inside its guard zone, and sends nothing.
+  rpc Park(ParkRequest) returns (ParkResponse);
+}
+
+// A request for the station's status. It has no fields.
+message StatusRequest {}
+
+// A request to track. It has no fields: the run plan is in the station's config.
+message TrackRequest {}
+
+// A request to stop. It has no fields.
+message StopRequest {}
+
+// A request to park. It has no fields: the park position is in the config.
+message ParkRequest {}
+
+// Whether a track command was accepted.
+message TrackResponse {
+  // Whether the command was accepted.
+  bool accepted = 1;
+  // Why it was not; empty when it was.
+  string error = 2;
+}
+
+// Whether a stop command was accepted.
+message StopResponse {
+  // Whether the command was accepted.
+  bool accepted = 1;
+  // Why it was not; empty when it was.
+  string error = 2;
+}
+
+// Whether a park command was accepted.
+message ParkResponse {
+  // Whether the command was accepted.
+  bool accepted = 1;
+  // Why it was not; empty when it was.
+  string error = 2;
+}
+
+// The station, as ics-mountd last sampled it.
+message StatusResponse {
+  // The station, as named in the range configuration.
+  string station_id = 1;
+  // What the station is doing: idle, tracking, stopped, parking or fault.
+  string mode = 2;
+  // The tracker's mode: cueing, acquiring, tracking or coasting.
+  string tracker_mode = 3;
+  // Whether the demand is the slew's, not the tracker's.
+  bool slewing = 4;
+  // Whether the sun interlock has a sun position and may send commands.
+  bool interlock_ready = 5;
+  // Whether the interlock pre-empted the last command it saw.
+  bool interlock_active = 6;
+  // The interlock's fault: none, clock, ephemeris or blocked.
+  string sun_fault = 7;
+  // The rate loop's fault: none, link, stale_demand or interlock.
+  string loop_fault = 8;
+  // Frames the tracker has taken, a count.
+  int64 frames = 9;
+  // Frames in which the target was found, a count.
+  int64 detections = 10;
+  // Position reports given to the scheduler, a count.
+  int64 given_reports = 11;
+}

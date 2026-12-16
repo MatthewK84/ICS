@@ -24,6 +24,7 @@ from ics.v1 import (
     fragment_pb2,
     kill_assessment_pb2,
     mount_sample_pb2,
+    mount_service_pb2,
     pli_pb2,
     pli_query_pb2,
     run_record_pb2,
@@ -90,7 +91,8 @@ def golden_types() -> tuple[tuple[str, type[Message]], ...]:
     """Each top-level ICS message and the name of its golden file.
 
     WatchTimeQualityRequest has no fields, so it has none: it is always
-    written as no bytes at all.
+    written as no bytes at all. The same is true of MountService's
+    StatusRequest, TrackRequest, StopRequest and ParkRequest.
     """
     return (
         ("arm_and_offload_request", camera_service_pb2.ArmAndOffloadRequest),
@@ -100,13 +102,17 @@ def golden_types() -> tuple[tuple[str, type[Message]], ...]:
         ("fragment", fragment_pb2.Fragment),
         ("kill_assessment", kill_assessment_pb2.KillAssessment),
         ("mount_sample", mount_sample_pb2.MountSample),
+        ("park_response", mount_service_pb2.ParkResponse),
         ("pli_event", pli_pb2.PliEvent),
         ("pli_record", pli_pb2.PliRecord),
         ("query_pli_request", pli_query_pb2.QueryPliRequest),
         ("query_pli_response", pli_query_pb2.QueryPliResponse),
         ("run_record", run_record_pb2.RunRecord),
+        ("status_response", mount_service_pb2.StatusResponse),
+        ("stop_response", mount_service_pb2.StopResponse),
         ("time_quality", time_quality_pb2.TimeQuality),
         ("track", track_pb2.Track),
+        ("track_response", mount_service_pb2.TrackResponse),
         ("trigger_event", trigger_event_pb2.TriggerEvent),
         ("watch_time_quality_response", time_quality_service_pb2.WatchTimeQualityResponse),
     )

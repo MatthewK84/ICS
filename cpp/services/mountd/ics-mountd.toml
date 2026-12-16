@@ -1,10 +1,132 @@
-# Sample ics-mountd config (ICS-041). Every setting required.
-# Copy to /etc/ics/ics-mountd.toml on a station.
+# Sample ics-mountd config (ICS-041). Every setting is required.
+# Copy to /etc/ics/ics-mountd.toml on a station. The [encoder], [cue],
+# [handoff] and [tracker] tables are the ones those modules already define.
 
 [log]
 level = "info"
 service = "ics-mountd"
 
-# Additional tables ([mount], [encoder], [cue], [tracker], [handoff])
-# follow the schemas already defined in those modules.
-# Full schema wiring is the next increment.
+[mountd]
+station_id = "station-1"
+command_socket = "/run/ics-mountd/command"
+time_socket = "/run/ics-timingd/time-quality"
+pli_folder = "/var/lib/ics/pli"
+time_wait_ns = 2_000_000_000
+
+[mount]
+pwi4_port = 8220
+timeout_ns = 20_000_000
+attempts = 2
+backoff_ns = 1_000_000
+rate_hz = 20.0
+stale_after_ns = 500_000_000
+max_failed_periods = 5
+azimuth_min_rad = -4.537856055185257
+azimuth_max_rad = 4.537856055185257
+azimuth_max_rate_rad_s = 0.17453292519943295
+elevation_min_rad = 0.08726646259971647
+elevation_max_rad = 1.4835298641951802
+elevation_max_rate_rad_s = 0.17453292519943295
+lookahead_ns = 1_000_000_000
+park_altitude_rad = 0.17453292519943295
+park_azimuth_rad = 0.0
+sun_cone_rad = 0.2617993877991494
+sun_margin_rad = 0.03490658503988659
+escape_rate_rad_s = 0.017453292519943295
+escape_clearance_rad = 0.017453292519943295
+max_error_bound_ns = 1_000_000_000
+max_report_age_ns = 30_000_000_000
+max_disagreement_rad = 0.03490658503988659
+sun_refresh_ns = 1_000_000_000
+delta_t_ns = 69_000_000_000
+pressure_mbar = 1010.0
+temperature_c = 10.0
+
+[encoder]
+station_id = "station-1"
+tagger_address = "0.0.0.0"
+tagger_port = 5020
+azimuth_counts_per_rev = 16_777_216
+azimuth_reversed = false
+elevation_counts_per_rev = 16_777_216
+elevation_reversed = false
+pointing_model_file = "/etc/ics/pointing-model.json"
+
+[cue]
+range_origin_latitude_deg = 40.0
+range_origin_longitude_deg = -100.0
+range_origin_height_m = 700.0
+station_latitude_deg = 39.9977477
+station_longitude_deg = -100.0
+station_height_m = 702.0
+target_role = "target"
+command_latency_ns = 50_000_000
+horizontal_jerk_psd = 4.0
+vertical_jerk_psd = 1.0
+gate = 16.27
+history_ns = 2_000_000_000
+coast_limit_ns = 2_000_000_000
+capacity = 64
+initial_velocity_sigma = 20.0
+initial_acceleration_sigma = 10.0
+velocity_sigma = 0.2
+two_dimensional_horizontal_m = 3.0
+two_dimensional_vertical_m = 10.0
+three_dimensional_horizontal_m = 1.5
+three_dimensional_vertical_m = 3.0
+dgnss_horizontal_m = 0.7
+dgnss_vertical_m = 1.5
+rtk_float_horizontal_m = 0.3
+rtk_float_vertical_m = 0.6
+rtk_fixed_horizontal_m = 0.03
+rtk_fixed_vertical_m = 0.05
+other_horizontal_m = 5.0
+other_vertical_m = 5.0
+
+[handoff]
+targets = ["uas-1", "uas-2"]
+interceptors = ["int-1", "int-2"]
+min_gap_ns = 3_000_000_000
+dwell_ns = 500_000_000
+margin_ns = 500_000_000
+settle_ns = 300_000_000
+engaged_miss_m = 10.0
+launch_speed = 3.0
+horizon_ns = 60_000_000_000
+slew_rate = 0.17
+slew_acceleration = 0.5
+slew_gain = 6.0
+
+[tracker]
+camera = "Fake_1"
+fake_camera = true
+features = []
+pixel_format = "mono16"
+region_x = 0
+region_y = 0
+region_width = 128
+region_height = 96
+frame_rate_hz = 100.0
+exposure_us = 2000.0
+buffers = 8
+time_stamps = "camera"
+stamp_offset_ns = 0
+boresight_x = 64.0
+boresight_y = 48.0
+plate_scale_urad = 20.0
+roll_deg = 0.0
+mirrored = false
+polarity = "either"
+k_sigma = 5.0
+min_contrast = 50.0
+min_area = 3
+max_area = 400
+acquire_window_px = 64
+track_window_px = 32
+gate_px = 8.0
+confirm_frames = 5
+alpha = 0.5
+beta = 0.1
+coast_limit_ns = 500_000_000
+command_latency_ns = 50_000_000
+gain = 2.0

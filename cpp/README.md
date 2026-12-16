@@ -376,6 +376,15 @@ The report's `error_bound_ns` is a model, not a measurement: |offset| plus the a
 - **Camera SDKs.** [`drivers.hpp`](services/camd/include/ics/camd/drivers.hpp) is where a camera's SDK joins ics-camd. Each camera's `[camera.ID.driver]` table names its driver and holds that driver's settings; `emulated-phantom` and `emulated-x6980` exist today. A new SDK adds a settings struct, its name, its reader and its opener, all in `drivers.hpp` and `drivers.cpp`, and the build fails until each is there. The config, the offload and the gRPC service take any `SegmentCamera` and do not change. A driver that connects to its camera does so in `configure`, so a camera that cannot be reached fails only its own offload.
 - **Done when.** One `ics-cam-offload` arms and offloads both emulated cameras through a running ics-camd, with ics-timingd's own report server: two verified segments of 300 frames each per camera, every cine and metadata file on disk (`CamdRun.OneCommandArmsAndOffloadsEveryCamera`).
 
+## Mount service
+
+[`services/mountd/`](services/mountd) is `ics-mountd` (ICS-041, CPP-22). One process per station runs the PWI4 rate loop and sun interlock, the encoder receiver, and the hand-off scheduler with its tracker. It reads [`ics-mountd.toml`](services/mountd/ics-mountd.toml) from `/etc/ics/ics-mountd.toml`: the `[encoder]`, `[cue]`, `[handoff]` and `[tracker]` tables those modules already define, plus `[mount]` (the PWI4 port, axis limits, rate loop and sun keep-out) and `[mountd]` (the command socket, ics-timingd's socket and ics-plid's segment folder).
+
+- **Live position reports.** Each station host runs its own ics-plid. ics-mountd follows the newest segment in that folder with the store's `SegmentReader` and gives each new `PliRecord` to the scheduler. ics-plid and its query service are unchanged.
+- **The clock.** A watch on ics-timingd's `TimeQualityService`, the same shape as ics-camd's, feeds the interlock. Until the first traceable report the interlock refuses commands. No code moves out of ics-camd.
+- **Commands.** [`ics-station COMMAND [SOCKET]`](services/mountd/include/ics/mountd/command_client.hpp) sends one of `status`, `track`, `stop` or `park` to `MountService` ([`mount_service.proto`](../proto/ics/v1/mount_service.proto)) over the Unix-domain socket and prints one JSON line. `track` follows the scheduler's demands. `stop` holds the axes. `park` slews to the configured park position through the sun interlock (`SunInterlock` does not expose PWI4's `/mount/park`; a fault still parks through that path inside the interlock). There is no goto or jog, and no trigger engage.
+- **Done when.** Three stations track one target from one cue: three service cores, each on an emulated mount, camera and encoder, all reading one target's position reports, each reaching `tracking` and holding the target in the central half of its field (`MountdStations.ThreeStationsTrackOneTarget`).
+
 ## Strobe calibration
 
 [`strobe/`](strobe) is `ics::strobe` (ICS-029, CPP-04). It measures each camera's time offset, its frame time stamp less the true start of the frame's exposure, from the PPS strobe the camera recorded. It publishes the offset through `ics-timingd`'s camera offsets file. `frame_meta` (ICS-027, ICS-028) subtracts the latest offset from every frame time, so the calibration corrects every frame downstream ([Camera clocks](../docs/frames-and-time.md#camera-clocks)).
@@ -411,7 +420,7 @@ The report's `error_bound_ns` is a model, not a measurement: |offset| plus the a
 
 ## Mount client
 
-[`mount/`](mount) is `ics::mount` (ICS-033, CPP-16): the client for PlaneWave Interface 4 (PWI4), which runs each station's mount, and the loop that sends it rate demands, with the sun keep-out interlock around both (ICS-034, CPP-17). `ics-mountd` (ICS-041) will run them. A run on a bench mount is [#165](https://github.com/MatthewK84/ICS/issues/165).
+[`mount/`](mount) is `ics::mount` (ICS-033, CPP-16): the client for PlaneWave Interface 4 (PWI4), which runs each station's mount, and the loop that sends it rate demands, with the sun keep-out interlock around both (ICS-034, CPP-17). `ics-mountd` (ICS-041) runs them. A run on a bench mount is [#165](https://github.com/MatthewK84/ICS/issues/165).
 
 | Header | Provides |
 |---|---|
