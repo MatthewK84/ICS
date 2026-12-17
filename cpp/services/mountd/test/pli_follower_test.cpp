@@ -2,13 +2,18 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
+#include <fstream>
 #include <optional>
 #include <thread>
+#include <vector>
 
 #include <gtest/gtest.h>
 
 #include "ics/encoder/pointing_model.hpp"
 #include "ics/mountd/config.h"
+#include "ics/store/crc32c.hpp"
+#include "ics/store/segment_format.hpp"
 #include "ics/store/segment_writer.hpp"
 #include "ics/v1/pli.pb.h"
 #include "support.hpp"
@@ -88,6 +93,44 @@ TEST(PliFollower, GivesEachNewRecordToTheScheduler) {
   EXPECT_GE(rig.scheduler().status().counts.given, 1);
 }
 
+void write_bytes(const std::filesystem::path& path, const std::vector<std::byte>& bytes) {
+  std::ofstream out(path, std::ios::binary);
+  out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+  ASSERT_TRUE(out.good());
+}
+
+std::vector<std::byte> entry_bytes(const std::uint32_t length, const std::byte kind,
+                                   const std::vector<std::byte>& payload) {
+  std::vector<std::byte> body;
+  body.push_back(kind);
+  body.insert(body.end(), payload.begin(), payload.end());
+  const std::uint32_t crc = ics::store::crc32c(body);
+  std::vector<std::byte> entry(9 + payload.size());
+  for (int index = 0; index < 4; ++index) {
+    entry[static_cast<std::size_t>(index)] = static_cast<std::byte>(length >> (8 * index));
+    entry[static_cast<std::size_t>(4 + index)] = static_cast<std::byte>(crc >> (8 * index));
+  }
+  entry[8] = kind;
+  for (std::size_t index = 0; index < payload.size(); ++index) {
+    entry[9 + index] = payload[index];
+  }
+  return entry;
+}
+
+std::vector<std::byte> with_magic(const std::vector<std::byte>& entry) {
+  std::vector<std::byte> bytes(ics::store::kSegmentMagic.begin(), ics::store::kSegmentMagic.end());
+  bytes.insert(bytes.end(), entry.begin(), entry.end());
+  return bytes;
+}
+
+void follow_for(ics::mountd::Pli_follower& follower, const std::chrono::milliseconds pause) {
+  std::atomic<bool> stop{false};
+  std::thread thread([&follower, &stop] { follower.run(stop); });
+  std::this_thread::sleep_for(pause);
+  stop.store(true);
+  thread.join();
+}
+
 TEST(PliFollower, SkipsEventsAndARecordThatDoesNotParse) {
   const TempDir dir;
   Follower_rig rig(dir / "pli");
@@ -104,6 +147,68 @@ TEST(PliFollower, SkipsEventsAndARecordThatDoesNotParse) {
   stop.store(true);
   thread.join();
   EXPECT_EQ(rig.scheduler().status().counts.given, 0);
+}
+
+TEST(PliFollower, IgnoresAFolderItCannotReadAndAFileThatIsNotASegment) {
+  const TempDir dir;
+  Follower_rig rig(dir / "pli");
+  ics::mountd::Pli_follower missing(dir / "absent", rig.scheduler());
+  follow_for(missing, std::chrono::milliseconds(30));
+  ics::mountd::Pli_follower empty(dir / "pli", rig.scheduler());
+  follow_for(empty, std::chrono::milliseconds(30));
+  write_bytes(dir / "pli" / "notes.txt", {std::byte{'x'}});
+  ics::mountd::Pli_follower notes(dir / "pli", rig.scheduler());
+  follow_for(notes, std::chrono::milliseconds(30));
+  EXPECT_EQ(rig.scheduler().status().counts.given, 0);
+}
+
+TEST(PliFollower, FollowsANewerSegmentAndDropsOneItCannotOpen) {
+  const TempDir dir;
+  Follower_rig rig(dir / "pli");
+  const auto older = ics::store::segment_name(ics::logging::system_now());
+  const auto newer = ics::store::segment_name(ics::logging::system_now() + std::chrono::seconds(2));
+  write_bytes(dir / "pli" / older, with_magic(entry_bytes(1, std::byte{1}, {std::byte{0x80}})));
+  ics::mountd::Pli_follower follower(dir / "pli", rig.scheduler());
+  std::atomic<bool> stop{false};
+  std::thread thread([&follower, &stop] { follower.run(stop); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(40));
+  write_bytes(dir / "pli" / newer, std::vector<std::byte>(ics::store::kSegmentMagic.begin(), ics::store::kSegmentMagic.end()));
+  std::this_thread::sleep_for(std::chrono::milliseconds(40));
+  std::filesystem::create_directory(dir / "closed");
+  const auto blocked = ics::store::segment_name(ics::logging::system_now() + std::chrono::seconds(4));
+  std::filesystem::create_directory(dir / "closed" / blocked);
+  ics::mountd::Pli_follower closed(dir / "closed", rig.scheduler());
+  std::atomic<bool> stop_closed{false};
+  std::thread other([&closed, &stop_closed] { closed.run(stop_closed); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(40));
+  stop.store(true);
+  stop_closed.store(true);
+  thread.join();
+  other.join();
+  EXPECT_EQ(rig.scheduler().status().counts.given, 0);
+}
+
+TEST(PliFollower, StopsAtABadMagicAndAtATornEntry) {
+  const TempDir dir;
+  Follower_rig rig(dir / "pli");
+  const auto magic = ics::store::segment_name(ics::logging::system_now());
+  write_bytes(dir / "pli" / magic, {std::byte{'X'}, std::byte{'X'}, std::byte{'X'}, std::byte{'X'},
+                                    std::byte{'X'}, std::byte{'X'}, std::byte{'X'}, std::byte{'\n'}});
+  ics::mountd::Pli_follower bad_magic(dir / "pli", rig.scheduler());
+  follow_for(bad_magic, std::chrono::milliseconds(40));
+  const TempDir torn_dir;
+  Follower_rig torn_rig(torn_dir / "pli");
+  const auto torn = ics::store::segment_name(ics::logging::system_now());
+  write_bytes(torn_dir / "pli" / torn, with_magic(entry_bytes(0, std::byte{9}, {})));
+  ics::mountd::Pli_follower torn_follower(torn_dir / "pli", torn_rig.scheduler());
+  follow_for(torn_follower, std::chrono::milliseconds(40));
+  const TempDir empty_dir;
+  Follower_rig empty_rig(empty_dir / "pli");
+  const auto empty = ics::store::segment_name(ics::logging::system_now());
+  write_bytes(empty_dir / "pli" / empty, {});
+  ics::mountd::Pli_follower empty_follower(empty_dir / "pli", empty_rig.scheduler());
+  follow_for(empty_follower, std::chrono::milliseconds(40));
+  EXPECT_EQ(torn_rig.scheduler().status().counts.given, 0);
 }
 
 }  // namespace

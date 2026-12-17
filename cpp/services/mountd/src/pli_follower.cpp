@@ -2,6 +2,7 @@
 // JSF deviation D-6: ics::store and ics::Result come from .hpp headers.
 #include <ics/mountd/pli_follower.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -10,6 +11,7 @@
 #include <system_error>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include <ics/common/check.hpp>
 #include <ics/common/error.hpp>
@@ -59,17 +61,21 @@ std::optional<std::filesystem::path> Pli_follower::newest() const
   std::error_code error;
   std::filesystem::directory_iterator item(folder_, error);
   const std::filesystem::directory_iterator end;
-  std::optional<std::filesystem::path> best;
+  std::vector<std::filesystem::path> found;
   while ((!error) && (item != end))
   {
     const std::string name = item->path().filename().string();
-    const bool segment = store::is_segment_name(name);
-    const bool later = (!best.has_value()) || (name > best->filename().string());
-    if (segment && later)
+    if (store::is_segment_name(name))
     {
-      best = item->path();
+      found.push_back(item->path());
     }
     item.increment(error);
+  }
+  std::optional<std::filesystem::path> best;
+  if (!found.empty())
+  {
+    std::ranges::sort(found);
+    best = found.back();
   }
   return best;
 }

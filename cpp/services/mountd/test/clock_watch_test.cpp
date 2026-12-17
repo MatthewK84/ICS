@@ -72,4 +72,13 @@ TEST(MountdClockWatch, EndsWithoutAReportWhenTimingdIsAbsent) {
   EXPECT_EQ(watch.report().station_id(), "");
 }
 
+TEST(MountdClockWatch, TimesOutWhileTheStreamStaysOpen) {
+  const TempDir dir;
+  auto server = ics::timingd::ReportServer::open(dir / "time");
+  ASSERT_TRUE(server.has_value());
+  Clock_watch watch(dir / "time");
+  EXPECT_FALSE(watch.wait_for_report(std::chrono::milliseconds(50)));
+  EXPECT_FALSE(watch.health().has_value());
+}
+
 }  // namespace

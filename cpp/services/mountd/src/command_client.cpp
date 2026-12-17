@@ -114,19 +114,16 @@ void set_deadline(grpc::ClientContext& context) {
 
 [[nodiscard]] int dispatch(const Command& command, std::FILE* out) {
   const std::unique_ptr<v1::MountService::Stub> stub = stub_for(command.socket);
-  int status = kExitUsage;
   if (command.name == "status") {
-    status = call_status(*stub, out);
-  } else if (command.name == "track") {
-    status = call_track(*stub, out);
-  } else if (command.name == "stop") {
-    status = call_stop(*stub, out);
-  } else if (command.name == "park") {
-    status = call_park(*stub, out);
-  } else {
-    status = kExitUsage;
+    return call_status(*stub, out);
   }
-  return status;
+  if (command.name == "track") {
+    return call_track(*stub, out);
+  }
+  if (command.name == "stop") {
+    return call_stop(*stub, out);
+  }
+  return call_park(*stub, out);
 }
 
 }  // namespace

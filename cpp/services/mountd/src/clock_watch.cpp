@@ -47,8 +47,12 @@ bool Clock_watch::wait_for_report(const Duration timeout)
                                          {
                                            return reported_ || ended_;
                                          });
-  static_cast<void>(ics::check(arrived || !reported_));
-  return reported_;
+  bool ready = false;
+  if (arrived)
+  {
+    ready = reported_;
+  }
+  return ready;
 }
 
 UtcTime Clock_watch::now()

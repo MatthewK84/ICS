@@ -292,18 +292,15 @@ Status Station::open_scheduler()
 
 Status Station::open_interlock()
 {
-  const Result<frames::Geodetic> site = site_of(config_.handoff.cue.station);
-  if (!site)
-  {
-    return fail(site.error());
-  }
+  // open_scheduler already refused a station that is not a geodetic point.
+  const frames::Geodetic site = site_of(config_.handoff.cue.station).value();
   Result<mount::Pwi4Client> client = mount::Pwi4Client::make(config_.mount.pwi4);
   if (!client)
   {
     return fail(client.error());
   }
   Result<mount::SunInterlock> made =
-    mount::SunInterlock::make(std::move(*client), clock_, *site, config_.mount.interlock);
+    mount::SunInterlock::make(std::move(*client), clock_, site, config_.mount.interlock);
   if (!made)
   {
     return fail(made.error());
