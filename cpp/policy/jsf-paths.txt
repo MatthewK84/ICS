@@ -9,3 +9,11 @@ cpp/cue
 cpp/tracker
 cpp/handoff
 cpp/trigger
+cpp/services/mountd/include/ics/mountd/clock_watch.h
+cpp/services/mountd/include/ics/mountd/config.h
+cpp/services/mountd/include/ics/mountd/pli_follower.h
+cpp/services/mountd/include/ics/mountd/station.h
+cpp/services/mountd/src/clock_watch.cpp
+cpp/services/mountd/src/config.cpp
+cpp/services/mountd/src/pli_follower.cpp
+cpp/services/mountd/src/station.cpp

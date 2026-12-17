@@ -5,7 +5,7 @@
 #include <string_view>
 
 #include "ics/logging/logger.hpp"
-#include "ics/mountd/config.hpp"
+#include "ics/mountd/config.h"
 
 namespace ics::mountd {
 
