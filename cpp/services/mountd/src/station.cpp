@@ -448,13 +448,18 @@ void Station::join_control()
 Status Station::track()
 {
   std::thread previous;
+  bool tracking = false;
   {
     const std::scoped_lock lock(command_);
-    if (mode_ == Station_mode::tracking)
+    tracking = mode_ == Station_mode::tracking;
+    if (!tracking)
     {
-      return {};
+      previous = std::move(control_);
     }
-    previous = std::move(control_);
+  }
+  if (tracking)
+  {
+    return {};
   }
   join_thread(previous);
   const std::scoped_lock lock(command_);

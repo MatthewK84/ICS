@@ -337,6 +337,13 @@ TEST(MountdStation, FaultsWhenTheRateLoopStops) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   EXPECT_EQ((*station)->status().mode, ics::mountd::Station_mode::fault);
+  ASSERT_TRUE((*station)->track().has_value());
+  const auto retry_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (std::chrono::steady_clock::now() < retry_deadline &&
+         (*station)->status().mode != ics::mountd::Station_mode::fault) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  EXPECT_EQ((*station)->status().mode, ics::mountd::Station_mode::fault);
   static_cast<void>((*station)->stop_mount());
   EXPECT_EQ((*station)->status().mode, ics::mountd::Station_mode::fault);
 }
