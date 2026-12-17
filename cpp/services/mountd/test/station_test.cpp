@@ -341,6 +341,22 @@ TEST(MountdStation, FaultsWhenTheRateLoopStops) {
   EXPECT_EQ((*station)->status().mode, ics::mountd::Station_mode::fault);
 }
 
+TEST(MountdStation, RefusesToParkWhenTheClockIsNotTraceable) {
+  const TempDir dir;
+  ics::mount::testing::EmulatedPwi4 mount;
+  ics::mountd::Config config = mounted(dir / "", mount);
+  ics::mount::testing::TestClock clock(ics::mount::testing::night());
+  place_sun(mount, config, clock);
+  Quiet_camera camera;
+  Logged logged;
+  Station::Parts parts{.config = std::move(config), .clock = clock, .camera = camera, .logger = logged.logger};
+  auto station = Station::open(std::move(parts));
+  ASSERT_TRUE(station.has_value()) << ics::to_string(station.error());
+  clock.free_running();
+  EXPECT_FALSE((*station)->park().has_value());
+  EXPECT_NE((*station)->status().mode, ics::mountd::Station_mode::parking);
+}
+
 TEST(MountdStation, FaultsWhenTheClockIsNotTraceable) {
   const TempDir dir;
   ics::mount::testing::EmulatedPwi4 mount;

@@ -162,6 +162,17 @@ TEST(PliFollower, IgnoresAFolderItCannotReadAndAFileThatIsNotASegment) {
   EXPECT_EQ(rig.scheduler().status().counts.given, 0);
 }
 
+TEST(PliFollower, SkipsASegmentWhoseFileCannotBeOpened) {
+  const TempDir dir;
+  Follower_rig rig(dir / "pli");
+  const auto name = ics::store::segment_name(ics::logging::system_now());
+  // A dangling symlink is a segment name that open() refuses, including as root.
+  std::filesystem::create_symlink("nowhere", dir / "pli" / name);
+  ics::mountd::Pli_follower follower(dir / "pli", rig.scheduler());
+  follow_for(follower, std::chrono::milliseconds(40));
+  EXPECT_EQ(rig.scheduler().status().counts.given, 0);
+}
+
 TEST(PliFollower, FollowsANewerSegmentAndDropsOneItCannotOpen) {
   const TempDir dir;
   Follower_rig rig(dir / "pli");
